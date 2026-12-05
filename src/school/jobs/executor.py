@@ -57,7 +57,11 @@ class JobExecutor:
                 running = job.with_status(JobStatus.RUNNING)
                 await self._repo.save(running)
                 result = await asyncio.wait_for(self._work(running), timeout)
-                await self._repo.save(running.with_status(JobStatus.COMPLETED, result=result))
+                complete = getattr(self._repo, "complete_job", None)
+                if complete:
+                    await complete(job.job_id, result) 
+                else:
+                    await self._repo.save(running.with_status(JobStatus.COMPLETED, result=result))
 
         except asyncio.CancelledError:
             cur = await self._repo.get(job.job_id)

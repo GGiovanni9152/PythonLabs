@@ -10,7 +10,8 @@ from typing import Any
 class JobStatus(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
-    COMPLETED = "completed"
+    SUCCEEDED = "succeeded"
+    COMPLETED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
     TIMEOUT = "timeout"
@@ -34,6 +35,8 @@ class AnalysisJob:
     error: str | None = None
     error_code: str | None = None
     result: dict[str, Any] | None = None
+    idempotency_key: str | None = None
+    payload_fingerprint: str | None = None
 
     @staticmethod
     def create(submission_id: str, submission_hash: str, analyzer_id: str, config_hash: str) -> "AnalysisJob":
