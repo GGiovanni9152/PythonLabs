@@ -115,3 +115,16 @@ def test_retry_after_failed_new_key_new_attempt(tmp_path):
         assert len(hist) == 2 
         await ex.join(); s.close()
     asyncio.run(main())
+
+def test_rollback_no_succeeded_without_report(tmp_path):
+    async def main():
+        s = SqliteStore(str(tmp_path / "db.sqlite"))
+        j = AnalysisJob.create("s", "h", "a", "c")
+        await s.save(j) 
+        s._conn.execute("INSERT INTO reports VALUES(?,?,?)", (j.job_id, "{}", "t"))
+        s._conn.commit()
+        with pytest.raises(Exception):
+            await s.complete_job(j.job_id, {"x": 1})
+        assert (await s.get(j.job_id)).status == JobStatus.PENDING
+        s.close()
+    asyncio.run(main())

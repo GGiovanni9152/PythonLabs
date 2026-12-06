@@ -43,12 +43,14 @@ class SqliteStore:
         with self._conn:
             self._conn.executescript("""
             CREATE TABLE IF NOT EXISTS submissions(
-                submission_id TEXT PRIMARY KEY, hash TEXT NOT NULL, payload TEXT NOT NULL);
+                submission_id TEXT PRIMARY KEY, hash TEXT NOT NULL, payload TEXT NOT NULL,
+                owner_id TEXT);
             CREATE TABLE IF NOT EXISTS jobs(
                 job_id TEXT PRIMARY KEY, submission_id TEXT, submission_hash TEXT,
                 analyzer_id TEXT, config_hash TEXT, status TEXT, attempt_no INTEGER,
                 created_at TEXT, started_at TEXT, finished_at TEXT, error TEXT, error_code TEXT,
-                idempotency_key TEXT UNIQUE, payload_fingerprint TEXT);
+                idempotency_key TEXT UNIQUE, payload_fingerprint TEXT,
+                owner_id TEXT, model_version TEXT, mlflow_run_id TEXT);
             CREATE TABLE IF NOT EXISTS reports(
                 job_id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at TEXT NOT NULL);
             """)
@@ -64,7 +66,7 @@ class SqliteStore:
     def close(self) -> None:
         self._conn.close()
 
-    async def save_submission(self, submission: Any, hash_: str) -> None:
+    async def save_submission(self, submission: Any, hash_: str, owner_id: str | None = None) -> None:
         payload = json.dumps(_to_payload(submission), ensure_ascii=False, default=str)
         with self._lock, self._conn:
             row = self._conn.execute(
@@ -74,9 +76,13 @@ class SqliteStore:
                 if row["hash"] != hash_:
                     raise SubmissionConflictError("original submission is immutable")
                 return
-            self._conn.execute(
-                "INSERT INTO submissions VALUES(?,?,?)",
-                (submission.submission_id, hash_, payload))
+            self._conn.execute("INSERT INTO submissions VALUES(?,?,?,?)",
+                               (submission.submission_id, hash_, payload, owner_id))
+
+    async def get_submission_owner(self, submission_id: str) -> str | None:
+        r = self._conn.execute("SELECT owner_id FROM submissions WHERE submission_id=?",
+                               (submission_id,)).fetchone()
+        return r["owner_id"] if r else None
 
     async def get_submission(self, submission_id: str) -> dict | None:
         row = self._conn.execute(
@@ -86,7 +92,7 @@ class SqliteStore:
     async def save(self, job: AnalysisJob) -> None:
         with self._lock, self._conn:
             self._conn.execute("""
-                INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(job_id) DO UPDATE SET
                   status=excluded.status, started_at=excluded.started_at,
                   finished_at=excluded.finished_at, error=excluded.error,
@@ -96,7 +102,8 @@ class SqliteStore:
                   job.created_at.isoformat(),
                   job.started_at.isoformat() if job.started_at else None,
                   job.finished_at.isoformat() if job.finished_at else None,
-                  job.error, job.error_code, job.idempotency_key, job.payload_fingerprint))
+                  job.error, job.error_code, job.idempotency_key, job.payload_fingerprint,
+                  job.owner_id, job.model_version, job.mlflow_run_id))
 
     def _row_to_job(self, r: sqlite3.Row) -> AnalysisJob:
         return AnalysisJob(
@@ -108,7 +115,8 @@ class SqliteStore:
             started_at=datetime.fromisoformat(r["started_at"]) if r["started_at"] else None,
             finished_at=datetime.fromisoformat(r["finished_at"]) if r["finished_at"] else None,
             error=r["error"], error_code=r["error_code"],
-            idempotency_key=r["idempotency_key"], payload_fingerprint=r["payload_fingerprint"])
+            idempotency_key=r["idempotency_key"], payload_fingerprint=r["payload_fingerprint"],
+            owner_id=r["owner_id"], model_version=r["model_version"], mlflow_run_id=r["mlflow_run_id"])
 
     async def get(self, job_id: str) -> AnalysisJob | None:
         r = self._conn.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
@@ -125,6 +133,15 @@ class SqliteStore:
     async def list_by_submission(self, submission_id: str) -> list[AnalysisJob]:
         rows = self._conn.execute("SELECT * FROM jobs WHERE submission_id=?", (submission_id,)).fetchall()
         return [self._row_to_job(r) for r in rows]
+
+    async def list_reports(self, submission_id: str) -> list[dict]:
+        rows = self._conn.execute("""
+            SELECT r.job_id, r.payload, r.created_at FROM reports r
+            JOIN jobs j ON j.job_id = r.job_id
+            WHERE j.submission_id=? ORDER BY r.created_at
+        """, (submission_id,)).fetchall()
+        return [{"job_id": x["job_id"], "report": json.loads(x["payload"]),
+                 "created_at": x["created_at"]} for x in rows]
 
     async def next_attempt(self, submission_id: str, analyzer_id: str, config_hash: str) -> int:
         r = self._conn.execute(

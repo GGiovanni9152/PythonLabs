@@ -37,6 +37,9 @@ class AnalysisJob:
     result: dict[str, Any] | None = None
     idempotency_key: str | None = None
     payload_fingerprint: str | None = None
+    owner_id: str | None = None
+    model_version: str | None = None
+    mlflow_run_id: str | None = None
 
     @staticmethod
     def create(submission_id: str, submission_hash: str, analyzer_id: str, config_hash: str) -> "AnalysisJob":

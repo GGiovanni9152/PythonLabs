@@ -76,6 +76,8 @@ class JobExecutor:
         except Exception as e:
             cur = await self._repo.get(job.job_id)
             await self._repo.save(cur.with_status(JobStatus.FAILED, error=str(e), error_code="internal_error"))
+        finally:
+            self._tasks.pop(job.job_id, None)
 
     async def shutdown(self) -> None:
         tasks = list(self._tasks.values())
