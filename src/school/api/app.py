@@ -26,6 +26,7 @@ class AnalysisIn(BaseModel):
     idempotency_key: str
     model_version: str | None = None
     mlflow_run_id: str | None = None
+    analyzer_version: str | None = None
 
 
 def create_app(store, executor, teacher_assignments: dict[str, set[str]] | None = None) -> FastAPI:
@@ -75,14 +76,17 @@ def create_app(store, executor, teacher_assignments: dict[str, set[str]] | None 
         return {"submission_id": body.submission_id, "submission_hash": h}
 
     @app.post("/submissions/{sid}/analysis", status_code=202)
-    async def start_analysis(sid: str, body: AnalysisIn, response: Response, ident=Depends(identity)):
+    async def start_analysis(sid: str, body: AnalysisIn, response: Response,
+                             ident=Depends(identity),
+                             x_correlation_id: str | None = Header(None)):
         uid, role = ident
         payload = await accessible_submission(sid, uid, role)
         h = hashlib.sha256((payload.get("text", "") + payload.get("code", "")).encode()).hexdigest()
         try:
             job = await launch.launch(SimpleNamespace(**payload), h, body.analyzer_id,
                                       body.config_hash, body.idempotency_key, owner_id=uid,
-                                      model_version=body.model_version, mlflow_run_id=body.mlflow_run_id)
+                                      model_version=body.model_version, mlflow_run_id=body.mlflow_run_id,
+                                      correlation_id=x_correlation_id, analyzer_version=body.analyzer_version)
         except IdempotencyConflictError:
             raise HTTPException(409, "idempotency key reused with different payload")
         response.headers["Location"] = f"/jobs/{job.job_id}"
