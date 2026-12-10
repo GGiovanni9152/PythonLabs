@@ -1,5 +1,3 @@
-import asyncio
-
 from fastapi.testclient import TestClient
 
 from school.api.app import create_app
@@ -36,13 +34,17 @@ def test_enqueue_202_and_secret_redacted(tmp_path):
         r = c.post("/submissions/s1/analysis", json=analysis(), headers=A)
         assert r.status_code == 202
         jid = r.json()["job_id"]
-        asyncio.get_event_loop()
-        c.get(f"/jobs/{jid}", headers=A)
-        body = c.get(f"/jobs/{jid}", headers=A).json()
+
+        body = None
+        for _ in range(50):
+            body = c.get(f"/jobs/{jid}", headers=A).json()
+            if body["status"] in {"succeeded", "failed", "cancelled", "timeout"}:
+                break
+
+        assert body["status"] == "succeeded"
         assert body["model_version"] == "v1"
         assert body["mlflow_run_id"] == "run-1"
-        if body["result"]:
-            assert body["result"]["api_key"] == "[REDACTED]"
+        assert body["result"]["api_key"] == "[REDACTED]"
     store.close()
 
 

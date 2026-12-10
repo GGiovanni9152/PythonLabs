@@ -10,6 +10,7 @@ from school.domain.errors import SubmissionError
 from school.jobs.errors import QueueFullError
 from school.jobs.model_adapter import ModelError, ModelErrorCode
 from school.jobs.storage import IdempotencyConflictError, ResultConflictError, SubmissionConflictError
+from school.ai.limits import InputTooLargeError
 
 class FailureKind(str, Enum):
     PERMANENT = "permanent"
@@ -35,6 +36,8 @@ def classify(exc: BaseException) -> FailureKind:
 
 
 def error_code(exc: BaseException) -> str:
+    if isinstance(exc, InputTooLargeError):
+        return "input_too_large"
     if isinstance(exc, ModelError):
         return exc.code.value
     if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):

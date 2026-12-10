@@ -172,6 +172,8 @@ class JobExecutor:
                 n = len(record) + 1
                 if cur.status in (JobStatus.PENDING, JobStatus.RUNNING):
                     await self._record_attempt(job, n, "interrupted", "crash", "crash", elapsed)
+                    if self._observer:
+                        self._observer.interrupted(job)
                 elif cur.status == JobStatus.SUCCEEDED:
                     await self._record_attempt(job, n, "succeeded", None, None, elapsed)
 
