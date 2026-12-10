@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from school.jobs.models import AnalysisJob, JobStatus
+from school.domain.teacher import DecisionOutcome, TeacherDecision
 
 
 def _now() -> str:
@@ -96,6 +97,15 @@ class SqliteStore:
                 payload TEXT,
                 created_at TEXT NOT NULL,
                 PRIMARY KEY(job_id, attempt_no));
+            CREATE TABLE IF NOT EXISTS teacher_decisions(
+                decision_id TEXT PRIMARY KEY,
+                report_id TEXT NOT NULL,
+                teacher_id TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                rationale TEXT NOT NULL,
+                created_at TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS idx_decisions_report
+                ON teacher_decisions(report_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_jobs_submission ON jobs(submission_id);
             CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
             """)
@@ -310,3 +320,20 @@ class SqliteStore:
         """, (submission_id,)).fetchall()
         return [{"job_id": x["job_id"], "report": json.loads(x["payload"]),
                  "created_at": x["created_at"]} for x in rows]
+
+    async def add_decision(self, decision: TeacherDecision) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO teacher_decisions(decision_id, report_id, teacher_id, "
+                "outcome, rationale, created_at) VALUES(?,?,?,?,?,?)",
+                (decision.decision_id, decision.report_id, decision.teacher_id,
+                 decision.outcome.value, decision.rationale, decision.created_at.isoformat()))
+
+    async def list_decisions(self, report_id: str) -> list[TeacherDecision]:
+        rows = self._conn.execute(
+            "SELECT * FROM teacher_decisions WHERE report_id=? ORDER BY created_at, decision_id",
+            (report_id,)).fetchall()
+        return [TeacherDecision(
+            decision_id=r["decision_id"], report_id=r["report_id"], teacher_id=r["teacher_id"],
+            outcome=DecisionOutcome(r["outcome"]), rationale=r["rationale"],
+            created_at=datetime.fromisoformat(r["created_at"])) for r in rows]
