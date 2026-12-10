@@ -165,4 +165,14 @@ class JobExecutor:
                                            rec.error_code, rec.kind.value, rec.duration_ms)
                 if self._observer:
                     self._observer.attempt_failed(job, rec)
+
+            cur = await self._repo.get(job.job_id)
+            if cur is not None:
+                elapsed = (time.perf_counter() - t_proc) * 1000
+                n = len(record) + 1
+                if cur.status in (JobStatus.PENDING, JobStatus.RUNNING):
+                    await self._record_attempt(job, n, "interrupted", "crash", "crash", elapsed)
+                elif cur.status == JobStatus.SUCCEEDED:
+                    await self._record_attempt(job, n, "succeeded", None, None, elapsed)
+
             self._tasks.pop(job.job_id, None)
