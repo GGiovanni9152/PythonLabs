@@ -1,0 +1,33 @@
+name: pythonlabs-release
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      DB: /data/lab4.sqlite
+      MODE: stub 
+      CONCURRENCY: "4"
+      QUEUE_LIMIT: "100"
+      TIMEOUT: "30"
+      MAX_ATTEMPTS: "3"
+      TEACHERS: '{"t1": ["a1"]}'
+      MLFLOW_TRACKING_URI: ""
+    ports: ["8000:8000"]
+    volumes: ["lab4-data:/data"]
+    restart: unless-stopped
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.16.2
+    profiles: ["mlflow"]
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:///mlflow/mlflow.db
+      --default-artifact-root /mlflow/artifacts
+    ports: ["5000:5000"]
+    volumes: ["lab4-mlflow:/mlflow"]
+
+volumes:
+  lab4-data:
+  lab4-mlflow:

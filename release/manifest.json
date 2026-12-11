@@ -1,0 +1,36 @@
+{
+  "release_id": "lab4-release-1",
+  "python": "3.11.9",
+  "platform": "Windows-10-10.0.22631-SP0",
+  "mode_offline_default": "stub",
+  "seed": 42,
+  "prompt_version": "rubric-v1",
+  "prompt_sha256": "01b953de860d4610a1b2246828451df188fd410f49ee98087a41b20337d13599",
+  "dependencies": {
+    "fastapi": "0.117.1",
+    "uvicorn": "0.41.0",
+    "pydantic": "2.12.5",
+    "httpx": "0.28.1",
+    "pytest": "9.1.1",
+    "mlflow": "3.18.0"
+  },
+  "artifacts": {
+    "data/rubric.json": "39cd2ef82250fb0a5a6ea0ffc9dd44a49452f4b898ca71658d1b8a6c4bf119de",
+    "configs/similarity_v1.json": "933d390647bb46bb053e994bec60b3dc4ecf087883a1ebd6a21d7f7470d336dc",
+    "configs/similarity_v2.json": "560d774a51331e3bfdc45b33198dea5d493653d7bf608ff95e83272d945848a2",
+    "data/lab2_entries.jsonl": null,
+    "data/lab2_pairs.jsonl": null
+  },
+  "eval_set": {
+    "entries": "data/lab2_entries.jsonl",
+    "pairs": "data/lab2_pairs.jsonl",
+    "seed": 42
+  },
+  "limits": {
+    "concurrency": 4,
+    "queue": 100,
+    "timeout_s": 30,
+    "max_attempts": 3,
+    "max_chars": 20000
+  }
+}
